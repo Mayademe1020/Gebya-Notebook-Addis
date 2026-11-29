@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Phone, ArrowRight, Check, AlertCircle, Building2 } from 'lucide-react';
 import { requestOtp, verifyOtp, linkDevice } from '../utils/authClient';
 import { setAuthToken, forceFullSync } from '../utils/syncEngine';
+import { otpDeliveryOutcome } from '../utils/otpDelivery';
 import { getOrCreateCloudProofDeviceId } from '../utils/cloudProof';
 import { setIdentity } from '../db';
 import { fireToast } from './Toast';
@@ -188,9 +189,13 @@ export default function JoinPage() {
     setError(null);
     setLoading(true);
     try {
-      await requestOtp(formatted);
-      setStep('otp');
-      fireToast(tx.otpSent, 3000);
+      const outcome = otpDeliveryOutcome(await requestOtp(formatted), lang);
+      if (outcome.error) {
+        setError(outcome.error);
+      } else {
+        setStep(outcome.step);
+        if (outcome.toast) fireToast(outcome.toast, 3000);
+      }
     } catch (err) {
       setError(err.message || tx.genericError);
     } finally {

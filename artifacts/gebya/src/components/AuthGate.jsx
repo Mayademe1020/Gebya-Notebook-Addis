@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Phone, ArrowRight, Check, AlertCircle, X, KeyRound } from 'lucide-react';
 import { requestOtp, verifyOtp, linkDevice, getCurrentUser } from '../utils/authClient';
+import { otpDeliveryOutcome } from '../utils/otpDelivery';
 import { getAuthToken, setAuthToken } from '../utils/syncEngine';
 import { getOrCreateCloudProofDeviceId } from '../utils/cloudProof';
 import { fireToast } from './Toast';
@@ -44,7 +45,6 @@ export default function AuthGate({ onAuthenticated, onSkip, shopPhone = '', lang
       skip: 'Use without cloud',
       skipHint: 'Your data stays on this phone only',
       invalidPhone: 'Please enter a valid Ethiopian phone number',
-      otpSent: 'Code sent! Check Telegram',
       noTelegram: 'No Telegram? Use without cloud below',
       loginSuccess: 'Signed in successfully',
       genericError: 'Something went wrong. Please try again.',
@@ -92,9 +92,13 @@ export default function AuthGate({ onAuthenticated, onSkip, shopPhone = '', lang
     setError(null);
     setLoading(true);
     try {
-      await requestOtp(formatted);
-      setStep('otp');
-      fireToast(t.otpSent, 3000);
+      const outcome = otpDeliveryOutcome(await requestOtp(formatted), lang);
+      if (outcome.error) {
+        setError(outcome.error);
+      } else {
+        setStep(outcome.step);
+        if (outcome.toast) fireToast(outcome.toast, 3000);
+      }
     } catch (err) { setError(err.message || t.genericError); }
     finally { setLoading(false); }
   }

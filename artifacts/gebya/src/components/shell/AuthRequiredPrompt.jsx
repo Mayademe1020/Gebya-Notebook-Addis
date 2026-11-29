@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { requestOtp, verifyOtp, loginWithPassword, setPassword } from '../../utils/authClient';
 import { setAuthToken, getAuthToken } from '../../utils/syncEngine';
+import { otpDeliveryOutcome } from '../../utils/otpDelivery';
 import { fireToast } from '../Toast';
 import { label } from '../../labels/index.js';
 
@@ -98,10 +99,17 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
     setLoading(true);
     try {
       const data = await requestOtp(`+251${digits}`);
+      const outcome = otpDeliveryOutcome(data, lang);
       setDeliveryMethod(data?.provider || (data?.sent ? 'sms' : null));
+      if (outcome.error) {
+        // Nothing went out: say so and stay here, where "use password" and
+        // "join a shop" are still reachable.
+        setError(outcome.error);
+        return;
+      }
       setStep('otp');
       setResendCooldown(30);
-      fireToast(t.otpSent, 2000);
+      if (outcome.toast) fireToast(outcome.toast, 2000);
     } catch (err) {
       if (err.status === 429) {
         setError(t.tooManyAttempts);
