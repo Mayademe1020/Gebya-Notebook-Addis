@@ -54,6 +54,23 @@ from their page."
 English counterparts for review: "Automatic reminders are managed in
 Settings → Data." and "Overdue threshold · reminders in Data tab".
 
+## 5. H2 — honest OTP delivery (sign-in)
+
+Before this, the sign-in screens said "Code sent! Check Telegram" whenever
+`/auth/otp` answered, even when SMS was off and the phone had no linked
+Telegram — so a first-time phone was told a code was sent and never got one.
+The server now returns `delivery: "telegram" | "sms" | "none"` and the screens
+show the truth. All three sign-in surfaces use it: `AuthGate.jsx`,
+`JoinPage.jsx`, `AuthRequiredPrompt.jsx`.
+
+| File | String | Meaning |
+|---|---|---|
+| `src/utils/otpDelivery.js` | `Code sent by SMS` | Confirmation after SMS delivery. **Amharic pending** — English anchor shown in `am` for now. |
+| `src/utils/otpDelivery.js` | `We could not send a code. Ask the shop owner to link Telegram or turn on SMS, or use Gebya without cloud.` | Shown when no channel delivered. **Amharic pending** — English anchor shown in `am` for now. |
+
+The Telegram confirmation reuses the already-approved line byte-for-byte
+(`ኮድ ተላክ! ቴሌግራም ያረጋግጡ`), so nothing new was authored for it.
+
 ## Notes for reviewers
 
 - `ተስተካክሏል` ("has been corrected/updated") is the repo's existing toast verb

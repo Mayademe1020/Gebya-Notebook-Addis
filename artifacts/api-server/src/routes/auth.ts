@@ -5,7 +5,7 @@ import { normalizePhone } from "@workspace/db/schema";
 import { eq, and, gt, inArray, desc, lt } from "drizzle-orm";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import { sendTelegramTextMessage } from "../services/telegramBotService.js";
+import { sendTelegramTextMessage, isTelegramBotConfigured } from "../services/telegramBotService.js";
 import { isPlatformAdminUser, isPlatformAdminEmail } from "../services/platformAdmin.js";
 
 const router = Router();
@@ -42,6 +42,17 @@ export function getTokenExpiryForRole(role?: string | null): string {
 
 const OTP_EXPIRES_MS = 10 * 60 * 1000; // 10 minutes
 const OTP_MAX_ATTEMPTS = 5;
+
+// H2: the OTP route reports what actually happened instead of a blanket
+// `sent: true`. SMS is off unless SMS_ENABLED=true and a key is set, and
+// Telegram needs a linked chat id, so "no channel could deliver" is a normal
+// pilot state and must be visible to the caller.
+export type OtpDelivery = "telegram" | "sms" | "none";
+export type OtpDeliveryReason =
+  | "telegram_not_configured"
+  | "telegram_send_failed"
+  | "sms_not_configured"
+  | "sms_send_failed";
 
 import { getToken, setTokenCookie, clearTokenCookie, hashOtp, verifyOtp, generateOtp, signJwt, verifyJwt, type DecodedToken } from "./authHelpers.js";
 export { verifyJwt };
@@ -93,32 +104,69 @@ router.post("/otp", async (req, res) => {
     consumed: false,
   });
 
-  // Send OTP via Telegram if user has a linked chat_id
+  // Deliver the code, and record the REAL outcome. A first-time user has no
+  // telegram_chat_id and SMS is disabled by default, so the honest answer is
+  // delivery "none" — the client then says so instead of "code sent".
+  let delivery: OtpDelivery = "none";
+  let reason: OtpDeliveryReason | null = null;
+
   if (user?.telegramChatId) {
-    try {
-      await sendTelegramTextMessage(
-        user.telegramChatId,
-        `Your Gebya login code: ${plainOtp}\n\nThis code expires in 10 minutes. Do not share it with anyone.`
-      );
-    } catch (err) {
-      console.error("[auth:otp] Telegram send failed:", err);
+    if (!isTelegramBotConfigured()) {
+      reason = "telegram_not_configured";
+    } else {
+      try {
+        await sendTelegramTextMessage(
+          user.telegramChatId,
+          `Your Gebya login code: ${plainOtp}\n\nThis code expires in 10 minutes. Do not share it with anyone.`
+        );
+        delivery = "telegram";
+      } catch (err) {
+        console.error("[auth:otp] Telegram send failed:", err);
+        reason = "telegram_send_failed";
+      }
     }
   } else {
-    // Fallback: send OTP via SMS if Telegram is not linked
-    try {
-      const { sendSms } = await import("../services/smsSender.js");
-      await sendSms(normalizedPhone, `Your Gebya login code: ${plainOtp}. Expires in 10 min. Do not share.`);
-    } catch (err) {
-      console.error("[auth:otp] SMS send failed:", err);
+    // No linked Telegram: the only remaining channel is SMS.
+    const { sendSms, isSmsEnabled } = await import("../services/smsSender.js");
+    if (!isSmsEnabled()) {
+      reason = "sms_not_configured";
+    } else {
+      try {
+        const smsResult = await sendSms(normalizedPhone, `Your Gebya login code: ${plainOtp}. Expires in 10 min. Do not share.`);
+        if (smsResult.success) {
+          delivery = "sms";
+        } else {
+          console.error("[auth:otp] SMS send failed:", smsResult.error);
+          reason = "sms_send_failed";
+        }
+      } catch (err) {
+        console.error("[auth:otp] SMS send failed:", err);
+        reason = "sms_send_failed";
+      }
     }
   }
 
-  // In dev, return the OTP for testing
+  // In dev, return the OTP for testing (still with the honest delivery result).
   if (process.env.NODE_ENV === "development") {
-    return res.json({ ok: true, phone_number: normalizedPhone, otp: plainOtp });
+    return res.json({
+      ok: true,
+      phone_number: normalizedPhone,
+      otp: plainOtp,
+      delivery,
+      reason,
+      sent: delivery !== "none",
+      provider: delivery === "none" ? null : delivery,
+    });
   }
 
-  return res.json({ ok: true, phone_number: normalizedPhone, sent: true });
+  return res.json({
+    ok: true,
+    phone_number: normalizedPhone,
+    delivery,
+    reason,
+    sent: delivery !== "none",
+    provider: delivery === "none" ? null : delivery,
+  });
 });
 
 // --- POST /api/auth/verify ---

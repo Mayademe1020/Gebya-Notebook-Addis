@@ -48,16 +48,20 @@ vi.mock("jsonwebtoken", () => ({
 
 vi.mock("../../services/telegramBotService.js", () => ({
   sendTelegramTextMessage: vi.fn(),
+  isTelegramBotConfigured: vi.fn(() => true),
 }));
 
 vi.mock("../../services/smsSender.js", () => ({
   sendSms: vi.fn(),
+  isSmsEnabled: vi.fn(() => false),
 }));
 
 import authRouter from "../auth.js";
 import { normalizePhone } from "@workspace/db/schema";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import { sendTelegramTextMessage, isTelegramBotConfigured } from "../../services/telegramBotService.js";
+import { sendSms, isSmsEnabled } from "../../services/smsSender.js";
 
 function hashOtpForTest(plain: string) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -145,6 +149,92 @@ describe("POST /api/auth/otp", () => {
     expect(res.body.phone_number).toBe("+251911111111");
     expect(res.body.otp).toBeDefined();
     expect(res.body.otp).toMatch(/^\d{6}$/);
+  });
+});
+
+/**
+ * H2 — the OTP route must report what actually happened. Before this, it
+ * answered `sent: true` even when SMS was disabled (the default) and the user
+ * had no linked Telegram, so a first-time phone was told "code sent" and never
+ * received one.
+ */
+describe("POST /api/auth/otp — delivery result (H2)", () => {
+  const mockTelegramSend = sendTelegramTextMessage as ReturnType<typeof vi.fn>;
+  const mockTelegramConfigured = isTelegramBotConfigured as ReturnType<typeof vi.fn>;
+  const mockSmsSend = sendSms as ReturnType<typeof vi.fn>;
+  const mockSmsEnabled = isSmsEnabled as ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReset();
+    mockDbInsert.mockReset();
+    mockDbUpdate.mockReset();
+    mockNormalizePhone.mockImplementation((p: string) => (p && p.length >= 8 ? `+251${p.replace(/^0/, "")}` : null));
+    mockDbInsert.mockReturnValue({ values: vi.fn().mockReturnThis(), returning: vi.fn().mockResolvedValue([]) });
+    mockTelegramConfigured.mockReturnValue(true);
+    mockTelegramSend.mockResolvedValue(undefined);
+    mockSmsEnabled.mockReturnValue(false);
+    mockSmsSend.mockResolvedValue({ success: true });
+  });
+
+  async function requestOtp(phone: string, userRows: any[] = []) {
+    mockDbSelect.mockReturnValueOnce(chainable(userRows));
+    const handler = findHandler("post", "/otp");
+    const res = makeRes();
+    await handler(makeReq({ body: { phone_number: phone } }), res, () => {});
+    return res;
+  }
+
+  it("reports delivery 'none' when the phone has no Telegram and SMS is off", async () => {
+    const res = await requestOtp("0922222201");
+    expect(res.statusCode).toBe(200);
+    expect(res.body.delivery).toBe("none");
+    expect(res.body.reason).toBe("sms_not_configured");
+    expect(res.body.sent).toBe(false);
+    expect(res.body.provider).toBeNull();
+  });
+
+  it("reports delivery 'telegram' when a linked chat really got the code", async () => {
+    const res = await requestOtp("0922222202", [{ id: 7, telegramChatId: "555" }]);
+    expect(res.body.delivery).toBe("telegram");
+    expect(res.body.sent).toBe(true);
+    expect(res.body.reason).toBeNull();
+    expect(mockTelegramSend).toHaveBeenCalledTimes(1);
+    expect(mockTelegramSend.mock.calls[0][0]).toBe("555");
+  });
+
+  it("does not claim delivery when the Telegram bot is not configured", async () => {
+    mockTelegramConfigured.mockReturnValue(false);
+    const res = await requestOtp("0922222203", [{ id: 7, telegramChatId: "555" }]);
+    expect(res.body.delivery).toBe("none");
+    expect(res.body.reason).toBe("telegram_not_configured");
+    expect(res.body.sent).toBe(false);
+    expect(mockTelegramSend).not.toHaveBeenCalled();
+  });
+
+  it("does not claim delivery when Telegram throws", async () => {
+    mockTelegramSend.mockRejectedValue(new Error("telegram down"));
+    const res = await requestOtp("0922222204", [{ id: 7, telegramChatId: "555" }]);
+    expect(res.body.delivery).toBe("none");
+    expect(res.body.reason).toBe("telegram_send_failed");
+    expect(res.body.sent).toBe(false);
+  });
+
+  it("reports delivery 'sms' when SMS is enabled and the provider accepts", async () => {
+    mockSmsEnabled.mockReturnValue(true);
+    const res = await requestOtp("0922222205");
+    expect(res.body.delivery).toBe("sms");
+    expect(res.body.sent).toBe(true);
+    expect(mockSmsSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not claim delivery when the SMS provider rejects the message", async () => {
+    mockSmsEnabled.mockReturnValue(true);
+    mockSmsSend.mockResolvedValue({ success: false, error: "no credit" });
+    const res = await requestOtp("0922222206");
+    expect(res.body.delivery).toBe("none");
+    expect(res.body.reason).toBe("sms_send_failed");
+    expect(res.body.sent).toBe(false);
   });
 });
 
