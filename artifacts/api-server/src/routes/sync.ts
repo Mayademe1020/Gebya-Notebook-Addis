@@ -15,6 +15,7 @@ import { setLastReminderSentAt } from "../services/reminderConfiguration.js";
 import { createHistoryEntry } from "../services/reminderHistory.js";
 import { sendTelegramTextMessage } from "../services/telegramBotService.js";
 import { getUserIdFromRequest, validateAndLinkDevice, getBusinessForUser, mapTx, mapCustomer, mapCustomerTx, mapCatalog, mapSupplier, mapSupplierTx, mapStaff, mapSetting, mapAnalytics, mapSettlement } from "./syncHelpers.js";
+import { normalizeRowMoney, MoneyValidationError } from "../lib/money.js";
 export { getBusinessForUser };
 
 const MAX_ROWS_PER_TABLE_PUSH = 500;
@@ -71,8 +72,14 @@ async function pushTable(
         // Honor per-row provenance (device_id set by a different device whose
         // record this row belongs to) so edits like an owner's settlement review
         // re-key to the original server row instead of creating a duplicate.
-        const data = mapper({ ...row, device_id: row.device_id || deviceId });
+        let data = mapper({ ...row, device_id: row.device_id || deviceId });
         data.businessId = data.businessId ?? businessId;
+        // Money write boundary (M1): round to 2 dp exactly once and reject
+        // non-finite / out-of-range / wrongly-signed amounts with a 400 before
+        // anything is stored. Never clamp — a bad row fails the whole push.
+        const money = normalizeRowMoney(key, data);
+        if (money.errors.length > 0) throw new MoneyValidationError(money.errors);
+        data = money.row;
         // A row pulled from another phone keeps its origin device id, and the
         // client re-keys the push to that origin (see syncEngine's
         // remote_local_id handling). Key the lookup and the update by the row's
@@ -164,7 +171,8 @@ router.post("/push",
   const results: Record<string, { count: number; conflicts: number }> = {};
   const allConflicts: ConflictRecord[] = [];
 
-  await requireDb().transaction(async (tx) => {
+  try {
+    await requireDb().transaction(async (tx) => {
     const pushResults = await Promise.all([
       pushTable("transactions", transactions, [transactions.deviceId, transactions.localId], device_id, tables?.transactions, mapTx, transactions.localId, transactions.deviceId, transactions.syncVersion, transactions.updatedAt, businessId, deviceResult.staffId, tx),
       pushTable("customers", customers, [customers.deviceId, customers.localId], device_id, tables?.customers, mapCustomer, customers.localId, customers.deviceId, customers.syncVersion, customers.updatedAt, businessId, deviceResult.staffId, tx),
@@ -357,6 +365,14 @@ router.post("/push",
       if (count > 0) results[key] = { count, conflicts: 0 };
     }
   });
+  } catch (e) {
+    // Money write boundary (M1): a non-finite / out-of-range / wrongly-signed
+    // amount aborts the whole push with a 400 instead of being clamped.
+    if (e instanceof MoneyValidationError) {
+      return res.status(400).json({ error: "Invalid money amount", details: e.errors });
+    }
+    throw e;
+  }
 
   return res.json({ ok: true, device_id, business_id: businessId, results, conflicts: allConflicts.length > 0 ? allConflicts.map((c) => ({ table: c.table, localId: c.localId, serverVersion: c.serverRecord.syncVersion, serverUpdatedAt: c.serverRecord.updatedAt })) : undefined });
 });

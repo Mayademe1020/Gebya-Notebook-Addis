@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, real, boolean, bigint, varchar, timestamp, unique, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, boolean, bigint, varchar, timestamp, unique, index } from "drizzle-orm/pg-core";
 import { businesses } from "./businesses";
 import { z } from "zod";
 
@@ -9,11 +9,11 @@ export const transactions = pgTable("transactions", {
   transactionId: varchar("transaction_id", { length: 128 }).notNull(),
 
   type: varchar("type", { length: 32 }).notNull(),
-  amount: real("amount").notNull().default(0),
+  amount: numeric("amount", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
   itemName: text("item_name").notNull(),
-  costPrice: real("cost_price"),
+  costPrice: numeric("cost_price", { precision: 12, scale: 2, mode: "number" }),
   quantity: integer("quantity").notNull().default(1),
-  profit: real("profit"),
+  profit: numeric("profit", { precision: 12, scale: 2, mode: "number" }),
   isCredit: boolean("is_credit").default(false),
   customerId: integer("customer_id"),
   customerName: text("customer_name"),
@@ -27,8 +27,8 @@ export const transactions = pgTable("transactions", {
    paymentProvider: varchar("payment_provider", { length: 64 }),
 
   saleSettlementMode: varchar("sale_settlement_mode", { length: 32 }),
-  paidAmount: real("paid_amount"),
-  remainingAmount: real("remaining_amount"),
+  paidAmount: numeric("paid_amount", { precision: 12, scale: 2, mode: "number" }),
+  remainingAmount: numeric("remaining_amount", { precision: 12, scale: 2, mode: "number" }),
   settlementDueDate: bigint("settlement_due_date", { mode: "number" }),
 
   source: varchar("source", { length: 32 }),

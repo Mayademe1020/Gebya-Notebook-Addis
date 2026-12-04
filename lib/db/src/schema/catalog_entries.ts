@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, bigint, varchar, timestamp, unique, real, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, bigint, varchar, timestamp, unique, numeric, index } from "drizzle-orm/pg-core";
 import { businesses } from "./businesses";
 import { z } from "zod";
 
@@ -11,8 +11,8 @@ export const catalogEntries = pgTable("catalog_entries", {
   name: text("name").notNull(),
   kind: varchar("kind", { length: 32 }).notNull().default("item"),
   active: boolean("active").default(true),
-  defaultPrice: real("default_price"),
-  defaultCost: real("default_cost"),
+  defaultPrice: numeric("default_price", { precision: 12, scale: 2, mode: "number" }),
+  defaultCost: numeric("default_cost", { precision: 12, scale: 2, mode: "number" }),
   note: text("note"),
 
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
