@@ -10,12 +10,26 @@ import router from "./routes/index.js";
 import { ensureSchema } from "./ensureSchema.js";
 import { warmDb } from "@workspace/db";
 import { scrubUrl } from "./lib/secure.js";
+import * as Sentry from "@sentry/node";
 
 const app: Express = express();
 // Trust the first proxy hop (Vercel) so req.ip reflects the real client IP
 // behind X-Forwarded-For; required for accurate express-rate-limit behavior.
 app.set("trust proxy", 1);
 const isProduction = process.env.NODE_ENV === "production";
+
+// H5 (telemetry): forward unhandled server errors to Sentry. Mirrors the
+// client (`initSentry` gates on VITE_SENTRY_DSN and no-ops without it), so this
+// init is a no-op until the pilot build env sets SENTRY_DSN. Privacy contract
+// stays: sendDefaultPii false, exception-only, user consent not applicable to
+// server-side crash reports.
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? "production",
+    release: process.env.SENTRY_RELEASE,
+  });
+}
 
 function createRequestId() {
   return `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 6)}`;
@@ -189,6 +203,23 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
         ? String((err as any).cause)
         : undefined,
   }));
+
+  // H5 (telemetry): report unhandled errors to Sentry. Captures the error
+  // itself only - never the request body - and tags the route so server-side
+  // issues are attributable without PII leaving the server.
+  try {
+    Sentry.withScope((scope) => {
+      try {
+        scope.setTag("route", scrubUrl(req.originalUrl || req.url));
+      } catch {
+        // tag failures must never break the error path
+      }
+    });
+    Sentry.captureException(err instanceof Error ? err : new Error(String(err)));
+  } catch {
+    // never let telemetry break the error path
+  }
+
   if (res.headersSent) {
     return;
   }
