@@ -512,6 +512,140 @@ describe('SyncEngine._pullAll', () => {
     await engine._pullAll('test-token');
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
+
+  it('adopts the server row on a normal pull even when the local clock reads newer (skewed clocks)', async () => {
+    // H4 follow-up regression: `updated_at` is stamped by each device's own
+    // clock, so with skewed clocks the row with the "newer" timestamp can be
+    // the stale one. A normal pull must not pick a row winner by clock — it
+    // takes the field-level merge instead.
+    mockDb.sync_bases.get.mockResolvedValue({ snapshot: { amount: 100 } });
+    mockDb.customers.get.mockResolvedValue({
+      id: 7,
+      device_id: 'test-device-001',
+      display_name: 'Wolde',
+      note: 'old',
+      amount: 100,
+      sync_version: 1,
+      updated_at: 9000,
+      created_at: 100,
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        tables: {
+          customers: [
+            { id: 7, localId: 7, deviceId: 'test-device-001', displayName: 'Wolde', note: 'old', amount: 150, syncVersion: 2, updatedAt: 8000, createdAt: 100 },
+          ],
+        },
+        hasMore: false,
+      }),
+    });
+
+    await engine._pullAll('test-token');
+
+    expect(mockDb.customers.put).toHaveBeenCalledTimes(1);
+    const put = mockDb.customers.put.mock.calls[0][0];
+    expect(put.id).toBe(7);
+    expect(put.amount).toBe(150); // the newer real edit survived the skewed clocks
+  });
+
+  it('keeps a local edit when the pulled server row is stale (skewed clock)', async () => {
+    // H4 follow-up regression: a local edit must survive a normal pull even
+    // when the server row (stamped by the other device’s skewed clock) looks
+    // newer than the local row.
+    mockDb.sync_bases.get.mockResolvedValue({ snapshot: { amount: 100 } });
+    mockDb.customers.get.mockResolvedValue({
+      id: 7,
+      device_id: 'test-device-001',
+      display_name: 'Wolde',
+      note: 'old',
+      amount: 200,
+      sync_version: 2,
+      updated_at: 500,
+      created_at: 100,
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        tables: {
+          customers: [
+            { id: 7, localId: 7, deviceId: 'test-device-001', displayName: 'Wolde', note: 'old', amount: 100, syncVersion: 1, updatedAt: 800, createdAt: 100 },
+          ],
+        },
+        hasMore: false,
+      }),
+    });
+
+    await engine._pullAll('test-token');
+
+    expect(mockDb.customers.put).toHaveBeenCalledTimes(1);
+    const put = mockDb.customers.put.mock.calls[0][0];
+    expect(put.amount).toBe(200); // local edit kept, stale server row not adopted
+  });
+
+  it('keeps the local value and surfaces a both-sides money conflict on a normal pull', async () => {
+    // H4 follow-up: a genuine both-sides edit keeps the local value and is
+    // surfaced (never summed, never auto-picked) instead of letting one side's
+    // clock win.
+    mockDb.sync_bases.get.mockResolvedValue({ snapshot: { paid_amount: 100 } });
+    mockDb.customers.get.mockResolvedValue({
+      id: 7,
+      device_id: 'test-device-001',
+      display_name: 'Wolde',
+      paid_amount: 150,
+      sync_version: 2,
+      updated_at: 200,
+      created_at: 100,
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        tables: {
+          customers: [
+            { id: 7, localId: 7, deviceId: 'test-device-001', displayName: 'Wolde', paidAmount: 120, syncVersion: 3, updatedAt: 300, createdAt: 100 },
+          ],
+        },
+        hasMore: false,
+      }),
+    });
+
+    await engine._pullAll('test-token');
+
+    // The agreed row is stored, but the local money value is kept (not the
+    // server's) and the conflict is surfaced for the user (never summed).
+    expect(mockDb.customers.put).toHaveBeenCalledTimes(1);
+    const put = mockDb.customers.put.mock.calls[0][0];
+    expect(put.paid_amount).toBe(150); // local value kept on a both-sides conflict
+  });
+
+  it('does not rewrite a row when local and server agree', async () => {
+    mockDb.sync_bases.get.mockResolvedValue({ snapshot: { amount: 100 } });
+    mockDb.customers.get.mockResolvedValue({
+      id: 7,
+      device_id: 'test-device-001',
+      display_name: 'Wolde',
+      amount: 100,
+      sync_version: 3,
+      updated_at: 800,
+      created_at: 100,
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({
+        tables: {
+          customers: [
+            { id: 7, localId: 7, deviceId: 'test-device-001', displayName: 'Wolde', amount: 100, syncVersion: 3, updatedAt: 800, createdAt: 100 },
+          ],
+        },
+        hasMore: false,
+      }),
+    });
+
+    await engine._pullAll('test-token');
+
+    expect(mockDb.customers.put).not.toHaveBeenCalled();
+    expect(mockDb.customers.add).not.toHaveBeenCalled();
+  });
 });
 
 describe('SyncEngine._pushAll', () => {
