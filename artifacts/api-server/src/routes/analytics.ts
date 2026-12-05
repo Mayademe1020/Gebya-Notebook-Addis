@@ -27,7 +27,7 @@ import {
   businesses,
 } from "@workspace/db/schema";
 import { eq, and, gte, lte, sql, desc, isNull } from "drizzle-orm";
-import { requireDeviceContext, type DeviceContext } from "./rbac.js";
+import { requireDeviceContext, requirePermission, type DeviceContext } from "./rbac.js";
 import { verifyJwt } from "./auth.js";
 import { getBankUserFromToken, buildReportPayload } from "./analyticsHelpers.js";
 
@@ -37,7 +37,9 @@ const router = Router();
 // ── Merchant endpoints ─────────────────────────────────────────────────────
 
 // POST /analytics/share — grant a bank access
-router.post("/share", async (req, res) => {
+// Sharing the shop's sales/credit/customer data with a third party is a
+// settings-level decision, not something a cashier or viewer may take.
+router.post("/share", requirePermission("can_edit_settings"), async (req, res) => {
   const ctx = await requireDeviceContext(req);
   if (!ctx) return res.status(401).json({ error: "Unauthorized" });
 
@@ -89,7 +91,7 @@ router.post("/share", async (req, res) => {
 });
 
 // DELETE /analytics/share/:id — revoke access
-router.delete("/share/:id", async (req, res) => {
+router.delete("/share/:id", requirePermission("can_edit_settings"), async (req, res) => {
   const ctx = await requireDeviceContext(req);
   if (!ctx) return res.status(401).json({ error: "Unauthorized" });
 
@@ -114,7 +116,7 @@ router.delete("/share/:id", async (req, res) => {
 });
 
 // GET /analytics/shares — list merchant's shares
-router.get("/shares", async (req, res) => {
+router.get("/shares", requirePermission("can_view_reports"), async (req, res) => {
   const ctx = await requireDeviceContext(req);
   if (!ctx) return res.status(401).json({ error: "Unauthorized" });
 
