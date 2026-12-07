@@ -208,7 +208,12 @@ class SyncEngine {
     } catch { /* non-critical */ }
   }
 
-  _diffFields(local, remote, excludeKeys = ['id', 'sync_version', 'updated_at', 'created_at', 'device_id', 'transaction_id']) {
+  // Bookkeeping columns that are not user data and never count as a change:
+  // local auto-increment ids, origin keys, server version/timestamps and the
+  // server-side schema revision. Without `local_id`/`remote_local_id` the diff
+  // always reported the origin key as "changed", which made every pull look
+  // dirty.
+  _diffFields(local, remote, excludeKeys = ['id', 'sync_version', 'updated_at', 'created_at', 'device_id', 'transaction_id', 'remote_local_id', 'local_id', 'schema_version']) {
     const changed = [];
     for (const key of Object.keys(remote)) {
       if (excludeKeys.includes(key)) continue;
@@ -1004,15 +1009,16 @@ class SyncEngine {
                   // common ancestor for any future cross-device conflict.
                   await this._setBase(name, mapped, mapped);
                 } else {
-                  // Skip only when the local copy is strictly not older.
-                  // Comparing sync_version as a tie-breaker protects against
-                  // clock skew between devices (same timestamp, newer version
-                  // must still win).
-                  const lUpd = local.updated_at || 0;
-                  const rUpd = mapped.updated_at || 0;
-                  const lVer = local.sync_version || 0;
-                  const rVer = mapped.sync_version || 0;
-                  if (lUpd > rUpd || (lUpd === rUpd && lVer >= rVer)) continue;
+                  // H4 follow-up: pick the winning row with the field-level
+                  // 3-way merge (base -> local -> server), NOT with a
+                  // last-write-wins comparison of device-local clocks.
+                  // `updated_at` is stamped by each device's own clock, so with
+                  // skewed clocks the row with the "newer" timestamp can be the
+                  // stale one and still win wrongly. The merge compares against
+                  // the last server-acknowledged base and honours sync_version,
+                  // which is what the H4 conflict path already does.
+                  const base = await this._getBase(name, local);
+                  const { merged, conflicts: fieldConflicts } = mergeFieldLevel(base, local, mapped);
                   const changedFields = this._diffFields(local, mapped);
                   if (changedFields.length > 0) {
                     pullConflicts.push({
@@ -1020,13 +1026,21 @@ class SyncEngine {
                       recordId: local.id,
                       transactionId: mapped.transaction_id,
                       changedFields,
+                      fieldConflicts,
                       localVersion: local,
                       serverVersion: mapped,
                     });
+                    // Store the row the field-level merge agreed on: server
+                    // values where only the server side changed, local values
+                    // where the local side edited (or where a both-sides
+                    // conflict was deliberately kept local).
+                    merged.id = local.id;
+                    merged.sync_version = Math.max(Number(mapped.sync_version) || 0, Number(local.sync_version) || 0) + 1;
+                    merged.updated_at = Date.now();
+                    await table.put(merged);
+                    // Advance the merge base to the agreed state.
+                    await this._setBase(name, mapped, merged);
                   }
-                  await table.put({ ...mapped, id: local.id });
-                  // Advance the merge base to the server row we just stored.
-                  await this._setBase(name, mapped, mapped);
                 }
               }
 
