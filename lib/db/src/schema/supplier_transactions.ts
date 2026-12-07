@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, bigint, varchar, timestamp, unique, real, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, bigint, varchar, timestamp, unique, numeric, index } from "drizzle-orm/pg-core";
 import { businesses } from "./businesses";
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ export const supplierTransactions = pgTable("supplier_transactions", {
   transactionId: varchar("transaction_id", { length: 128 }).notNull(),
 
   supplierId: integer("supplier_id").notNull(),
-  amount: real("amount").notNull().default(0),
+  amount: numeric("amount", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
   type: varchar("type", { length: 32 }).notNull().default("payment"),
   note: text("note"),
   itemName: text("item_name").notNull(),

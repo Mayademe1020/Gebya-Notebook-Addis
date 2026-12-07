@@ -11,6 +11,17 @@ function normalizeTimestamp(value) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+// Money is allocated in integer cents so a payment split across many credits
+// sums back to the cent. Float subtraction (0.3 - 0.1) leaves
+// 0.19999999999999998, and the error compounds across a ledger; cents cannot
+// drift. Values cross the boundary as 2-dp numbers (toCents/fromCents).
+function toCents(value) {
+  return Math.round((Number(value) || 0) * 100);
+}
+function fromCents(cents) {
+  return cents / 100;
+}
+
 export function normalizeCustomerDraft(payload = {}) {
   const displayName = String(payload.display_name || '').trim();
   if (!displayName) return null;
@@ -59,25 +70,25 @@ export function normalizeCustomerTransactionDraft(payload = {}) {
  * appear in the allocation list.
  */
 export function fifoAllocatePayment(paymentAmount, openCredits = []) {
-  let remaining = paymentAmount;
+  let remaining = toCents(paymentAmount);
   const allocation = [];
   const creditsToUpdate = [];
 
   for (const credit of openCredits) {
     const creditId = credit.id;
-    const creditAmount = Number(credit.amount) || 0;
-    const alreadyPaid = Number(credit.paid_amount) || 0;
-    const creditRemaining = creditAmount - alreadyPaid;
+    const creditCents = toCents(credit.amount);
+    const alreadyPaidCents = toCents(credit.paid_amount);
+    const creditRemainingCents = creditCents - alreadyPaidCents;
 
-    if (creditRemaining <= 0) continue;
+    if (creditRemainingCents <= 0) continue;
 
-    const used = Math.min(remaining, creditRemaining);
-    const newPaidAmount = alreadyPaid + used;
-    const status = creditRemaining <= used ? 'paid' : 'partial';
+    const usedCents = Math.min(remaining, creditRemainingCents);
+    const newPaidCents = alreadyPaidCents + usedCents;
+    const status = creditRemainingCents <= usedCents ? 'paid' : 'partial';
 
-    creditsToUpdate.push({ id: creditId, paid_amount: newPaidAmount, status });
-    allocation.push({ credit_id: creditId, amount: used });
-    remaining -= used;
+    creditsToUpdate.push({ id: creditId, paid_amount: fromCents(newPaidCents), status });
+    allocation.push({ credit_id: creditId, amount: fromCents(usedCents) });
+    remaining -= usedCents;
   }
 
   return { allocation, creditsToUpdate };
@@ -93,10 +104,10 @@ export function fifoAllocatePayment(paymentAmount, openCredits = []) {
  *   'open'    — otherwise (no allocation touch)
  */
 export function getCreditAllocationStatus(credit) {
-  const creditAmount = Number(credit.amount) || 0;
-  const paid = Number(credit.paid_amount) || 0;
-  if (paid >= creditAmount) return 'paid';
-  if (paid > 0) return 'partial';
+  const creditCents = toCents(credit.amount);
+  const paidCents = toCents(credit.paid_amount);
+  if (paidCents >= creditCents) return 'paid';
+  if (paidCents > 0) return 'partial';
   return 'open';
 }
 
@@ -107,6 +118,6 @@ export function getCreditAllocationStatus(credit) {
  */
 export function getPaymentSettlementCount(payment) {
   const allocation = Array.isArray(payment.allocation) ? payment.allocation : [];
-  const totalAllocated = allocation.reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  return { settledCount: allocation.length, totalAllocated };
+  const totalAllocatedCents = allocation.reduce((s, a) => s + toCents(a.amount), 0);
+  return { settledCount: allocation.length, totalAllocatedAmount: fromCents(totalAllocatedCents) };
 }

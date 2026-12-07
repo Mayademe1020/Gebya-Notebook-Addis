@@ -82,6 +82,54 @@ async function purgeLegacyTransactionCodes(client: NonNullable<typeof db>): Prom
   return total;
 }
 
+// Money correctness (M1): the amount columns were `real` (float4) and are now
+// `numeric(12,2)` (exact decimal). This runs on every cold boot, independent of
+// the BOOTSTRAP_ALTERS convergence gate (which an already-converged database
+// skips), and is a no-op once the columns are numeric. Each DO block checks
+// information_schema and only then ALTERs, so re-runs are safe.
+//
+// `USING round(col::numeric, 2)` re-reads the float4 value as its exact decimal
+// expansion and rounds to the nearest cent — no cents are lost, and a value
+// that was already a whole cent is unchanged.
+const MONEY_COLUMNS: { table: string; column: string }[] = [
+  { table: "transactions", column: "amount" },
+  { table: "transactions", column: "cost_price" },
+  { table: "transactions", column: "profit" },
+  { table: "transactions", column: "paid_amount" },
+  { table: "transactions", column: "remaining_amount" },
+  { table: "customer_transactions", column: "amount" },
+  { table: "supplier_transactions", column: "amount" },
+  { table: "catalog_entries", column: "default_price" },
+  { table: "catalog_entries", column: "default_cost" },
+];
+
+function moneyColumnAlterSql(table: string, column: string): string {
+  return (
+    `DO $$\n` +
+    `BEGIN\n` +
+    `  IF EXISTS (\n` +
+    `    SELECT 1 FROM information_schema.columns\n` +
+    `    WHERE table_name = '${table}' AND column_name = '${column}' AND data_type = 'real'\n` +
+    `  ) THEN\n` +
+    `    ALTER TABLE "${table}" ALTER COLUMN "${column}" TYPE numeric(12,2) USING round("${column}"::numeric, 2);\n` +
+    `  END IF;\n` +
+    `END $$`
+  );
+}
+
+async function ensureMoneyExactColumns(client: NonNullable<typeof db>): Promise<number> {
+  let checked = 0;
+  for (const { table, column } of MONEY_COLUMNS) {
+    try {
+      await client.execute(sql.raw(moneyColumnAlterSql(table, column)));
+      checked++;
+    } catch (e) {
+      console.error(`[migrate] money column ${table}.${column} failed:`, e instanceof Error ? e.message : String(e));
+    }
+  }
+  return checked;
+}
+
 async function checkSchemaConverged(): Promise<boolean> {
   try {
     if (!db) return false;
@@ -174,6 +222,12 @@ export function ensureSchema(): Promise<void> {
       const purged = await purgeLegacyTransactionCodes(db);
       if (purged > 0) {
         console.log("[migrate] legacy transaction codes cleared: " + purged + " row(s) total");
+      }
+
+      // Money exactness (M1): converge real -> numeric(12,2) on every boot.
+      const moneyCols = await ensureMoneyExactColumns(db);
+      if (moneyCols > 0) {
+        console.log("[migrate] money columns checked for numeric(12,2): " + moneyCols);
       }
 
       console.log("[migrate] schema ensure complete: " + ok.n + " ok, " + fail.n + " failed" + (schemaConverged ? " (skipped ALTERs)" : ""));
