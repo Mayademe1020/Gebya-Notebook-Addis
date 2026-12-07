@@ -178,14 +178,28 @@ app.get("/api/healthz", (_req, res) => {
 // Bring the live DB schema in line with the code (idempotent, once per container)
 // so e.g. createShop's INSERTs against `businesses` don't fail on stale columns.
 //
-// Fire-and-forget: the 690 ALTER statements can take >60s on cold start, which
-// exceeds Vercel's serverless timeout and blocks ALL routes. Instead, kick off
-// the migration in the background and let routes proceed immediately. If a
-// route hits a missing table before migration finishes, the error is transient
-// and the next request will succeed.
+// M3 fix: the schema migration is now AWAITED before any API route is served,
+// instead of running fire-and-forget. The old fire-and-forget kicked the migration
+// off in the background and let the first request race it, so after a cold start
+// the first request could hit a missing table/column before the ALTERs finished and
+// 500. Now the (memoized) migration promise is awaited via middleware ahead of the
+// routers: the first request of a cold start waits for the bootstrap/ALTERs to
+// settle, and every later request in the same cold start proceeds immediately
+// (the promise is cached, so only the first request pays the wait).
+//
+// NOTE: the probes mounted above (`/` and `/api/healthz`) sit in the chain before
+// this middleware, so uptime probes are never held up by schema convergence.
+//
+// The 690 ALTER statements can take >60s on cold start, which exceeds Vercel's
+// serverless timeout and blocks ALL routes — that was the original motivation for
+// fire-and-forget; with the gate in place the function holds the first request for
+// the migration duration instead of letting it fail.
 // Warm the DB connection pool before schema migration to reduce cold-start latency
 warmDb().catch(() => {});
-ensureSchema().catch(() => {});
+const schemaReady: Promise<void> = ensureSchema();
+app.use((req: Request, res: Response, next: NextFunction) => {
+  schemaReady.then(() => next()).catch(() => next());
+});
 
 app.use("/", router);
 app.use("/api", router);
