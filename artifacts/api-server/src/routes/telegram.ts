@@ -29,7 +29,7 @@ import { setLastReminderSentAt } from "../services/reminderConfiguration.js";
 import { db, requireDb } from "@workspace/db";
 import { customers, businessMembers, notifications, users } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
-import { verifyShopOwnership } from "./rbac.js";
+import { requirePermission, verifyShopOwnership } from "./rbac.js";
 
 const linkSessionSchema = z.object({
   shopId: z.number().int().positive(),
@@ -92,7 +92,10 @@ router.get("/status", (_req: Request, res: Response) => {
   });
 });
 
-router.post("/link-sessions", verifyShopOwnership, async (req: Request, res: Response) => {
+// Linking a customer's ledger to a Telegram chat hands that customer's
+// balance to an external chat. Only a member who may record activity for the
+// customer (can_add_records) may start that link.
+router.post("/link-sessions", requirePermission("can_add_records"), verifyShopOwnership, async (req: Request, res: Response) => {
   const store = getTelegramSessionStoreStatus();
   if (!store.linkingAvailable) {
     return res.status(503).json({
@@ -157,7 +160,7 @@ router.get("/link-sessions/:token", async (req: Request, res: Response) => {
 // Instead of QR scanning, the merchant shows the customer a 4-char code.
 // The customer sends it to the bot → backend resolves → auto-links.
 
-router.post("/one-time-code", verifyShopOwnership, async (req: Request, res: Response) => {
+router.post("/one-time-code", requirePermission("can_add_records"), verifyShopOwnership, async (req: Request, res: Response) => {
   const { customerId, customerName, shopId, shopName } = req.body || {};
   if (!customerId) {
     return res.status(400).json({ error: "customerId required" });

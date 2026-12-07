@@ -3,6 +3,7 @@ import { requireDb } from "@workspace/db";
 import { snapshots } from "@workspace/db/schema";
 import { eq, desc, and } from "drizzle-orm";
 import { verifyJwt } from "./auth.js";
+import { requirePermission } from "./rbac.js";
 import crypto from "crypto";
 
 const router = Router();
@@ -22,7 +23,9 @@ const MAX_SNAPSHOT_SIZE = 10 * 1024 * 1024;
 const MAX_SNAPSHOTS_PER_USER = 10;
 
 // ─── CREATE SNAPSHOT ───
-router.post("/create", async (req, res) => {
+// A snapshot is a full copy of the shop's ledger, so creating one needs the
+// same "may read the shop's data" permission as /sync/pull's reporting gate.
+router.post("/create", requirePermission("can_view_reports"), async (req, res) => {
   const userId = getUserIdFromRequest(req);
   if (!userId) return res.status(401).json({ error: "Authorization required" });
 
@@ -83,7 +86,7 @@ router.post("/create", async (req, res) => {
 });
 
 // ─── LIST SNAPSHOTS ───
-router.get("/list", async (req, res) => {
+router.get("/list", requirePermission("can_view_reports"), async (req, res) => {
   const userId = getUserIdFromRequest(req);
   if (!userId) return res.status(401).json({ error: "Authorization required" });
 
@@ -107,7 +110,7 @@ router.get("/list", async (req, res) => {
 });
 
 // ─── DOWNLOAD SNAPSHOT ───
-router.get("/download/:id", async (req, res) => {
+router.get("/download/:id", requirePermission("can_view_reports"), async (req, res) => {
   const userId = getUserIdFromRequest(req);
   if (!userId) return res.status(401).json({ error: "Authorization required" });
 
@@ -155,7 +158,7 @@ router.get("/download/:id", async (req, res) => {
 });
 
 // ─── DELETE SNAPSHOT ───
-router.delete("/delete/:id", async (req, res) => {
+router.delete("/delete/:id", requirePermission("can_delete_records"), async (req, res) => {
   const userId = getUserIdFromRequest(req);
   if (!userId) return res.status(401).json({ error: "Authorization required" });
 
