@@ -14,7 +14,6 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [deliveryMethod, setDeliveryMethod] = useState(null);
 
   const t = useMemo(() => {
     return lang === 'am' ? {
@@ -32,22 +31,24 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
       success: 'በተሳካ ሁኔታ ገብተዋል',
       error: 'ችግር ተፈጥሮ',
       codeExpired: 'የኮድ ጊዜው አልፎበታል። እንደገና ይሰራው',
-      codeInvalid: 'ትክክለኛ ኮድ። እባክዎ ይህልዑት ኮድ ያስገቡ',
-      tooManyAttempts: 'በቀየሩ ከፍተኛ ሙያዊ ሙያዊ ሙያዊ',
-      sendingViaSMS: 'ማስታወቂያ በSMS ነው የተላከ',
-      sendingViaTelegram: 'ማስታወቂያ በTelegram ነው የተላከ',
+      // L1 — Amharic pending Merkato review (docs/NEW_AMHARIC_STRINGS.md §7).
+      // The previous string was gibberish; an English anchor is honest and
+      // actionable, invented Amharic is not allowed.
+      codeInvalid: 'Invalid code. Please try again.',
+      tooManyAttempts: 'Too many attempts. Please request a new code.',
       notOnTeam: 'አይደለም?',
       joinShop: 'ሱቩን ይቀላቀሉ',
       resending: 'በመላኪያ ነው...',
       verifying: 'በማረጋገጣ ነው...',
-      passwordLabel: 'የሚስጥር ቃል መዲወ',
-      passwordLogin: 'ከይምት ቃል መዲዛ ይግቡ',
+      // የሚስጥር ቃል is the label-review-approved word for “password”.
+      passwordLabel: 'የሚስጥር ቃል',
+      passwordLogin: 'Sign in with password',
       otpLogin: 'ከOTP ኮድ ይግቡ',
-      passwordInvalid: 'ትክክለኛ ወይም ችግኛ ይምት ቃል መዲዛ',
-      passwordTooShort: 'የሚስጥር ቃል መዲዛ ቢሆን 6 በላይ ከአይነት ነው',
-      wrongPassword: 'ትክክለኛ ይምት ቃል መዲዛ',
-      passwordSetup: 'የሚስጥር ቃል መዲዛ ያስገብ',
-      skipPasswordSetup: 'አልጨማምትም — ከOTP ጋር ይጠቀሙ',
+      passwordInvalid: 'Invalid or too short password',
+      passwordTooShort: 'Password must be at least 6 characters',
+      wrongPassword: 'Wrong password',
+      passwordSetup: 'Set a password',
+      skipPasswordSetup: 'Not now — use OTP instead',
     } : {
       title: 'Sign in',
       subtitle: 'Enter your phone number to restore cloud sync',
@@ -65,8 +66,6 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
       codeExpired: 'Code expired. Please request a new one.',
       codeInvalid: 'Invalid code. Please try again.',
       tooManyAttempts: 'Too many attempts. Please request a new code.',
-      sendingViaSMS: 'Sent via SMS',
-      sendingViaTelegram: 'Sent via Telegram',
       notOnTeam: 'Not on the team?',
       joinShop: 'Join a Shop',
       resending: 'Resending…',
@@ -216,8 +215,6 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
     return handleRequestOtp();
   }
 
-  const deliveryLabel = deliveryMethod === 'telegram' ? t.sendingViaTelegram : (deliveryMethod ? t.sendingViaSMS : '');
-
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center px-6" style={{ background: 'rgba(0,0,0,0.6)' }}>
       <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl">
@@ -312,11 +309,6 @@ export default function AuthRequiredPrompt({ lang, onClose, onStaffJoin }) {
 
         {step === 'otp' && authMethod === 'otp' && (
           <div className="space-y-3">
-            {deliveryLabel && (
-              <div className="text-center">
-                <span className="text-xs text-gray-400">{deliveryLabel}</span>
-              </div>
-            )}
             <p className="text-xs text-center text-gray-500">
               {phone.replace(/(\d{3})(\d{3})(\d{4})/, '+251 $1 $2 $3')}
             </p>
