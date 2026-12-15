@@ -1,5 +1,6 @@
 import db from '../../../db';
 import { formatEthiopian } from '../../../utils/ethiopianCalendar';
+import { restoreProblem } from '../../../utils/backupPayload';
 
 const csvCell = (value) => {
   const str = value == null ? '' : String(value);
@@ -152,6 +153,10 @@ const PRESERVED_SETTINGS = [
 export const restoreFromJSON = async (data) => {
   if (!data?.tables) throw new Error('Invalid backup');
   const { tables } = data;
+  // L4 — validate the whole payload before the wipe: a bad row used to abort
+  // the transaction halfway with a generic toast, leaving the owner guessing.
+  const problem = restoreProblem(tables);
+  if (problem) throw new Error(`Invalid backup: ${problem}`);
   await db.transaction(
     'rw',
     db.transactions, db.customers, db.customer_transactions, db.catalog_entries,
