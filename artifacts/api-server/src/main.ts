@@ -10,6 +10,7 @@ import router from "./routes/index.js";
 import { ensureSchema } from "./ensureSchema.js";
 import { warmDb } from "@workspace/db";
 import { scrubUrl } from "./lib/secure.js";
+import { getIntegrationHealth } from "./services/integrationHealth.js";
 import * as Sentry from "@sentry/node";
 
 const app: Express = express();
@@ -170,8 +171,13 @@ app.get("/", (_req, res) => {
 // In-app health check so /api/healthz resolves through the main Express app
 // (not only the separate Vercel function). Handy for uptime probes and confirms
 // the bundled server boots without depending on the standalone healthz file.
+// M5: answer with the same per-integration status the /healthz router returns,
+// so probes and the app's own health consumers see one shape.
 app.get("/api/healthz", (_req, res) => {
-  res.status(200).json({ status: "ok" });
+  res.status(200).json({
+    status: "ok",
+    integrations: getIntegrationHealth(),
+  });
 });
 
 // ---- ROUTES ----

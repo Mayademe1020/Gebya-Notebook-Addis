@@ -10361,6 +10361,70 @@
       "kind": "plain",
       "en": "No, keep current data",
       "am": "አይ፣ ይተወው"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 203,
+      "key": "settings-integrations.title",
+      "kind": "plain",
+      "en": "Delivery channels",
+      "am": "Delivery channels"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 208,
+      "key": "settings-integrations.sms",
+      "kind": "plain",
+      "en": "SMS (Ethio Telecom)",
+      "am": "SMS (Ethio Telecom)"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 215,
+      "key": "settings-integrations.configured",
+      "kind": "plain",
+      "en": "Configured",
+      "am": "Configured"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 216,
+      "key": "settings-integrations.not-configured",
+      "kind": "plain",
+      "en": "Not configured",
+      "am": "Not configured"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 221,
+      "key": "settings-integrations.telegram",
+      "kind": "plain",
+      "en": "Telegram",
+      "am": "Telegram"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 228,
+      "key": "settings-integrations.linked",
+      "kind": "plain",
+      "en": "Linked",
+      "am": "Linked"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 229,
+      "key": "settings-integrations.not-linked",
+      "kind": "plain",
+      "en": "Not linked",
+      "am": "Not linked"
+    },
+    {
+      "file": "src/components/settings/ReminderSettings.jsx",
+      "line": 234,
+      "key": "settings-integrations.none-configured",
+      "kind": "plain",
+      "en": "No channel is configured, so reminders cannot be delivered yet.",
+      "am": "No channel is configured, so reminders cannot be delivered yet."
     }
   ],
   "skipped": [

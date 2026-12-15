@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { fireToast } from '../Toast';
 import { remindersApi } from '../../api/reminders';
+import { healthApi } from '../../api/health';
 import { getAuthToken } from '../../utils/syncEngine';
 import { label } from '../../labels/index.js';
 
@@ -19,6 +20,10 @@ function ReminderSettings({ shopId, lang }) {
   const [frequency, setFrequency] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // M5 — integration readiness (sms / telegram) for the reminders surface.
+  // Integrations are optional and default off; when a channel is not configured
+  // the owner should see that instead of a queued send.
+  const [integrationStatus, setIntegrationStatus] = useState(null);
   // Last non-disabled frequency — remembered so re-enabling the toggle
   // restores the user's Daily/Weekly choice instead of always resetting to daily.
   const [lastEnabledFreq, setLastEnabledFreq] = useState('daily');
@@ -44,6 +49,15 @@ function ReminderSettings({ shopId, lang }) {
   }, [shopId]);
 
   useEffect(() => { loadConfig(); }, [loadConfig]);
+
+  useEffect(() => {
+    let cancelled = false;
+    healthApi
+      .getIntegrationStatus()
+      .then((status) => { if (!cancelled) setIntegrationStatus(status); })
+      .catch(() => { if (!cancelled) setIntegrationStatus(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleToggle = async (enabled) => {
     if (!shopId) return;
@@ -178,6 +192,50 @@ function ReminderSettings({ shopId, lang }) {
           <p className="text-[0.65rem] mt-2" style={{ color: 'var(--color-text-muted)' }}>
             {label('settings-data.automatic-reminders-are-off-you-can-still', lang)}
           </p>
+        )}
+
+        {/* M5 — integration health: name the delivery channel honestly. SMS and
+            Telegram are optional and default off, so a send with no channel
+            configured has nowhere to go; surface that instead of a queued send. */}
+        {integrationStatus && (
+          <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--color-border-light)' }}>
+            <div className="text-[0.65rem] font-bold uppercase tracking-wide" style={{ color: 'var(--color-text-soft)' }}>
+              {label('settings-integrations.title', lang)}
+            </div>
+            <div className="mt-2 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold" style={{ color: 'var(--color-text)' }}>
+                  {label('settings-integrations.sms', lang)}
+                </span>
+                <span
+                  className="text-[11px] font-bold"
+                  style={{ color: integrationStatus.sms === 'configured' ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}
+                >
+                  {integrationStatus.sms === 'configured'
+                    ? label('settings-integrations.configured', lang)
+                    : label('settings-integrations.not-configured', lang)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold" style={{ color: 'var(--color-text)' }}>
+                  {label('settings-integrations.telegram', lang)}
+                </span>
+                <span
+                  className="text-[11px] font-bold"
+                  style={{ color: integrationStatus.telegram === 'configured' ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}
+                >
+                  {integrationStatus.telegram === 'configured'
+                    ? label('settings-integrations.linked', lang)
+                    : label('settings-integrations.not-linked', lang)}
+                </span>
+              </div>
+              {integrationStatus.sms !== 'configured' && integrationStatus.telegram !== 'configured' && (
+                <p className="text-[0.65rem] mt-1" style={{ color: 'var(--color-warning-text)' }}>
+                  {label('settings-integrations.none-configured', lang)}
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>
