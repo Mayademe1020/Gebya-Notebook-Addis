@@ -10277,6 +10277,14 @@
       "am": "Previous data"
     },
     {
+      "file": "src/components/settings/ExportPanel.jsx",
+      "line": 19,
+      "key": "settings-backup.export-failed",
+      "kind": "plain",
+      "en": "Could not export. No file was saved.",
+      "am": "Could not export. No file was saved."
+    },
+    {
       "file": "src/components/settings/backup/CloudBackupHistory.jsx",
       "line": 206,
       "key": "settings-data.restore-from-backup",

@@ -15,4 +15,8 @@ export default {
   "settings-backup.no-backups-yet": { en: "No backups yet", am: "No backups yet" },
   "settings-backup.could-not-load": { en: "Could not load backups", am: "Could not load backups" },
   "settings-backup.previous-data": { en: "Previous data", am: "Previous data" },
+  "settings-backup.export-failed": {
+    en: "Could not export. No file was saved.",
+    am: "Could not export. No file was saved.",
+  },
 };

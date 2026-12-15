@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { useLang } from '../../context/LangContext';
 import { exportToCSV } from './backup/useBackupData';
+import { runCsvExport } from '../../utils/csvExport';
+import { fireToast } from '../Toast';
 import { label } from '../../labels/index.js';
 
 export default function ExportPanel({ transactions }) {
@@ -10,9 +12,12 @@ export default function ExportPanel({ transactions }) {
 
   const handleExportCSV = async () => {
     setExporting(true);
-    try {
-      await exportToCSV(transactions, lang);
-    } catch { /* ignore */ }
+    // L3 — a failed export must not look like a saved file.
+    const result = await runCsvExport(exportToCSV, transactions, lang);
+    if (!result.ok) {
+      console.error('CSV export failed:', result.error);
+      fireToast(label('settings-backup.export-failed', lang), 3000);
+    }
     setExporting(false);
   };
 
