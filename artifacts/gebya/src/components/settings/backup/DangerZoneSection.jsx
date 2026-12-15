@@ -5,7 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { clearAllData, restoreFromJSON } from './useBackupData';
 import ConfirmDialog from '../../ConfirmDialog';
 import { label } from '../../../labels/index.js';
-import { isRestorableBackup } from '../../../utils/backupPayload';
+import { isRestorableBackup, restoreProblem } from '../../../utils/backupPayload';
 
 export default function DangerZoneSection({ totalEntries, totalCustomers, t }) {
   const { lang } = useLang();
@@ -23,6 +23,9 @@ export default function DangerZoneSection({ totalEntries, totalCustomers, t }) {
       try {
         const data = JSON.parse(event.target.result);
         if (!isRestorableBackup(data)) throw new Error('Not a valid Gebya backup file');
+        // L4 — reject broken table contents before the two-step confirm screen.
+        const problem = restoreProblem(data.tables);
+        if (problem) throw new Error(`Not a valid Gebya backup file: ${problem}`);
         setRestoreTarget(data);
         setShowRestoreStep(1);
       } catch (err) {

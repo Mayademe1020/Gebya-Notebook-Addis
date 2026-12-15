@@ -16,3 +16,62 @@ export function isRestorableBackup(data) {
     && typeof data.tables === 'object'
     && Array.isArray(data.tables.transactions);
 }
+
+// L4 — restore used to accept any array of rows, clear 13 tables and then
+// bulk-add whatever was there. A malformed file (a table that is not a list, a
+// row that is not an object, duplicate primary keys) aborted mid-restore with
+// only a generic toast, so the owner could not tell why. Validate the whole
+// payload BEFORE anything is cleared; a bad file now changes nothing.
+const KEYED_TABLES = ['settings', 'analytics'];
+
+/**
+ * Check the table map a restore would write.
+ * @returns {{ ok: boolean, problems: string[] }} a few short, specific reasons.
+ */
+export function validateRestoreTables(tables) {
+  if (!tables || typeof tables !== 'object' || Array.isArray(tables)) {
+    return { ok: false, problems: ['backup has no tables object'] };
+  }
+  if (!Array.isArray(tables.transactions)) {
+    return { ok: false, problems: ['backup has no transactions list'] };
+  }
+
+  const problems = [];
+  for (const [name, rows] of Object.entries(tables)) {
+    if (rows == null) continue; // an omitted table restores as empty, as before
+    if (!Array.isArray(rows)) {
+      problems.push(`${name} is not a list`);
+      continue;
+    }
+    const ids = new Set();
+    const keys = new Set();
+    for (let i = 0; i < rows.length && problems.length < 5; i += 1) {
+      const row = rows[i];
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        problems.push(`${name}[${i}] is not a row`);
+        continue;
+      }
+      if (row.id != null) {
+        const id = `${typeof row.id}:${row.id}`;
+        if (ids.has(id)) problems.push(`${name} repeats id ${row.id}`);
+        ids.add(id);
+      }
+      if (KEYED_TABLES.includes(name)) {
+        if (typeof row.key !== 'string' || row.key === '') {
+          problems.push(`${name}[${i}] has no key`);
+        } else {
+          if (keys.has(row.key)) problems.push(`${name} repeats key ${row.key}`);
+          keys.add(row.key);
+        }
+      }
+    }
+    if (problems.length >= 5) break;
+  }
+  return { ok: problems.length === 0, problems };
+}
+
+/** The user-facing reason a restore was refused, or null when it can run. */
+export function restoreProblem(tables) {
+  const { ok, problems } = validateRestoreTables(tables);
+  return ok ? null : problems[0] || 'backup is not valid';
+}

@@ -5,7 +5,7 @@
 // a shop that loses its phone can sign in and restore the last good snapshot.
 import db from '../db';
 import { getAuthToken } from './syncEngine';
-import { isRestorableBackup } from './backupPayload';
+import { isRestorableBackup, restoreProblem } from './backupPayload';
 import { takeLocalSafetySnapshot, LOCAL_SAFETY_KEY } from './localSafetyBackup';
 import { restoreFromJSON } from '../components/settings/backup/useBackupData';
 
@@ -44,6 +44,10 @@ export function validateSnapshotPayload(payload) {
   if (!isRestorableBackup(data)) {
     throw new Error('Snapshot payload is not a restorable Gebya backup');
   }
+  // L4 — a version-1 payload can still carry broken rows; refuse it here so a
+  // downloaded snapshot is checked before the restore screen offers it.
+  const problem = restoreProblem(data.tables);
+  if (problem) throw new Error(`Snapshot payload is not restorable: ${problem}`);
   return data;
 }
 
