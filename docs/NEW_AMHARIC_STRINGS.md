@@ -71,6 +71,64 @@ show the truth. All three sign-in surfaces use it: `AuthGate.jsx`,
 The Telegram confirmation reuses the already-approved line byte-for-byte
 (`ኮድ ተላክ! ቴሌግራም ያረጋግጡ`), so nothing new was authored for it.
 
+## 6. M5 — delivery-channel readiness in Settings (cleanup wave)
+
+SMS, push and Telegram are optional pilot integrations that all default OFF.
+Settings now shows which delivery channel is actually configured, so an owner
+does not tap "send reminder" into nothing. Strings live in
+`src/labels/settings-integrations.js`; the `am` value is the English anchor
+until the reviewer approves a translation.
+
+| Key | English | Meaning |
+|---|---|---|
+| `settings-integrations.title` | Delivery channels | Section heading in Reminder settings |
+| `settings-integrations.sms` | SMS (Ethio Telecom) | The SMS channel label |
+| `settings-integrations.telegram` | Telegram | The Telegram channel label |
+| `settings-integrations.configured` | Configured | Channel is ready to deliver |
+| `settings-integrations.not-configured` | Not configured | Channel is off / has no credentials |
+| `settings-integrations.linked` | Linked | Telegram bot is linked |
+| `settings-integrations.not-linked` | Not linked | Telegram bot is not linked |
+| `settings-integrations.none-configured` | No channel is configured, so reminders cannot be delivered yet. | Shown when both channels are off |
+
+**Amharic pending** for all eight — English anchor shown in `am` for now.
+
+## 7. L1 — sign-in prompt Amharic repairs (cleanup wave)
+
+`AuthRequiredPrompt` is the screen a phone shows when sync or sign-in fails —
+the worst moment to hand an Amharic-only user gibberish. Eight strings were
+non-words (`መዲዛ`, `መዲወ`, `ይምት`, `ሙያዊ`, `ይህልዑት`); per the owner rule, Amharic is
+not guessed, so each carries the English anchor until the Merkato reviewer
+derives it from this table. One label is composed from the approved token only.
+
+| Object key | Was (damage) | Now | Note |
+|---|---|---|---|
+| `codeInvalid` | `ትክክለኛ ኮድ። እባክዎ ይህልዑት ኮድ ያስገቡ` | `Invalid code. Please try again.` | wrong meaning + non-word |
+| `tooManyAttempts` | `በቀየሩ ከፍተኛ ሙያዊ ሙያዊ ሙያዊ` | `Too many attempts. Please request a new code.` | pure gibberish |
+| `passwordLabel` | `የሚስጥር ቃል መዲወ` | `የሚስጥር ቃል` | approved word for “password”, junk suffix dropped |
+| `passwordLogin` | `ከይምት ቃል መዲዛ ይግቡ` | `Sign in with password` | `ይምት` is an insult |
+| `passwordInvalid` | `ትክክለኛ ወይም ችግኛ ይምት ቃል መዲዛ` | `Invalid or too short password` | non-words |
+| `passwordTooShort` | `የሚስጥር ቃል መዲዛ ቢሆን 6 በላይ ከአይነት ነው` | `Password must be at least 6 characters` | broken grammar |
+| `wrongPassword` | `ትክክለኛ ይምት ቃል መዲዛ` | `Wrong password` | non-words |
+| `passwordSetup` | `የሚስጥር ቃል መዲዛ ያስገብ` | `Set a password` | non-word |
+| `skipPasswordSetup` | `አልጨማምትም — ከOTP ጋር ይጠቀሙ` | `Not now — use OTP instead` | broken grammar |
+
+Also removed: the never-set `deliveryMethod` state and its dead `sendingViaSMS`
+/ `sendingViaTelegram` labels — the H2 `otpDeliveryOutcome` is the live path.
+`tests/auth-copy-guard.test.mjs` fails if any of the five junk tokens returns.
+
+**Amharic pending** for the eight English anchors above.
+
+## 8. L3 — CSV export failure copy (cleanup wave)
+
+A failed export used to be silent. The panel now says so; this is the one new
+string (English anchor until the reviewer approves Amharic).
+
+| Key | English | Note |
+|---|---|---|
+| `settings-backup.export-failed` | Could not export. No file was saved. | Toast shown when the export throws |
+
+**Amharic pending** — English anchor shown in `am` for now.
+
 ## Notes for reviewers
 
 - `ተስተካክሏል` ("has been corrected/updated") is the repo's existing toast verb
