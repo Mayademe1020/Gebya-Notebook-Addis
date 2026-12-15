@@ -9405,46 +9405,6 @@
       "am": "ረዢ ሰራተኛ"
     },
     {
-      "file": "src/hooks/useCustomers.js",
-      "line": 124,
-      "key": "common.customer-updated",
-      "kind": "plain",
-      "en": "Customer updated",
-      "am": "ተስተካክሏል"
-    },
-    {
-      "file": "src/hooks/useCustomers.js",
-      "line": 289,
-      "key": "common.entry-updated",
-      "kind": "plain",
-      "en": "Entry updated",
-      "am": "ተስተካክሏል"
-    },
-    {
-      "file": "src/hooks/useCustomers.js",
-      "line": 293,
-      "key": "common.could-not-update-entry",
-      "kind": "plain",
-      "en": "Could not update entry",
-      "am": "ማስተካከል አልተሳካም"
-    },
-    {
-      "file": "src/hooks/useCustomers.js",
-      "line": 322,
-      "key": "common.could-not-reverse-entry",
-      "kind": "plain",
-      "en": "Could not reverse entry",
-      "am": "ሰርዝ አልተሳካም"
-    },
-    {
-      "file": "src/hooks/useCustomers.js",
-      "line": 325,
-      "key": "common.entry-reversed",
-      "kind": "plain",
-      "en": "Entry reversed",
-      "am": "ተሰርዟል"
-    },
-    {
       "file": "src/hooks/useShopOps.js",
       "line": 47,
       "key": "common.already-exists",
