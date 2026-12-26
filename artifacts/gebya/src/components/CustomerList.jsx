@@ -3,7 +3,7 @@ import { Search, X, Download, ChevronRight, SlidersHorizontal, ArrowUpDown, Eye,
 import { fmt } from '../utils/numformat';
 import { useLang } from '../context/LangContext';
 import { daysAgoLabel } from '../utils/reminders';
-import { effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
+import { activePageFor, effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
 import SortSheet from './SortSheet';
 import CreditOverviewSheet from './CreditOverviewSheet';
 
@@ -127,10 +127,13 @@ export default function CustomerList({ customers = [], metrics, onSelectCustomer
   const showRemind = overdueCount > 0;
 
   // Cap rendered rows only: chip counts, totals and the reminder bar still use
-  // the full set. Changing search, filter or sort starts at the first page.
+  // the full set. Changing search, filter or sort starts at the first page —
+  // clear the stored page so returning to earlier criteria does not restore it.
   const pageKey = `${filter}|${query.trim().toLowerCase()}|${sortBy}`;
   const [page, setPage] = useState(null);
-  const limit = effectiveLimit(pageKey, page);
+  const activePage = activePageFor(pageKey, page);
+  if (page !== activePage) setPage(null);
+  const limit = effectiveLimit(pageKey, activePage);
   const shown = visibleRows(visible, limit);
   const remaining = hiddenRowCount(visible, limit);
 
@@ -262,7 +265,7 @@ export default function CustomerList({ customers = [], metrics, onSelectCustomer
           </p>
           <button
             type="button"
-            onClick={() => setPage(nextPage(pageKey, page))}
+            onClick={() => setPage(nextPage(pageKey, activePage))}
             className="px-4 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform"
             style={{ background: 'var(--color-surface)', border: '1px solid var(--color-bg-disabled)', color: 'var(--color-text)' }}
           >

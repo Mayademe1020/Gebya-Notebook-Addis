@@ -13,6 +13,7 @@ import { LangContext } from '../src/context/LangContext.jsx';
 import { ENGLISH_T } from '../src/context/dictionaries.js';
 import {
   INITIAL_ROW_LIMIT,
+  activePageFor,
   effectiveLimit,
   hiddenRowCount,
   nextPage,
@@ -75,8 +76,13 @@ describe('list pagination helper', () => {
     expect(hiddenRowCount(rows, effectiveLimit(key, page))).toBe(0);
   });
 
-  it('resets the cap when the filter key changes', () => {
+  it('resets the cap when the filter key changes, including on return to an earlier key', () => {
     const page = nextPage('all||overdue', nextPage('all||overdue', null));
+    // A stale page from another criteria must be discarded, not merely ignored
+    // for that render: returning to the original criteria starts at page one.
+    expect(activePageFor('overdue||overdue', page)).toBeNull();
+    expect(activePageFor('all||name', page)).toBeNull();
+    expect(activePageFor('all||overdue', page)).toEqual(page);
     expect(effectiveLimit('overdue||overdue', page)).toBe(INITIAL_ROW_LIMIT);
     expect(effectiveLimit('all||name', page)).toBe(INITIAL_ROW_LIMIT);
   });

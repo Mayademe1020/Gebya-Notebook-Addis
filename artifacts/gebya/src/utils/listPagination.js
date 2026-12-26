@@ -9,8 +9,12 @@
 export const INITIAL_ROW_LIMIT = 50;
 export const ROW_PAGE_SIZE = 50;
 
+export function activePageFor(key, page) {
+  return page && page.key === key ? page : null;
+}
+
 export function effectiveLimit(key, page) {
-  return page && page.key === key ? page.limit : INITIAL_ROW_LIMIT;
+  return activePageFor(key, page)?.limit ?? INITIAL_ROW_LIMIT;
 }
 
 export function nextPage(key, page) {

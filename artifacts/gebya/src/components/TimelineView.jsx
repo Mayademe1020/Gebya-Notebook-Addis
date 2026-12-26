@@ -3,7 +3,7 @@ import { usePrivacy } from '../context/PrivacyContext';
 import { useLang } from '../context/LangContext';
 import { fmt } from '../utils/numformat';
 import { formatEthiopianTime } from '../utils/ethiopianCalendar';
-import { effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
+import { activePageFor, effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
 import { label } from '../labels/index.js';
 
 const FILTERS = ['all', 'sale', 'expense', 'collection', 'credit'];
@@ -25,10 +25,13 @@ export default function TimelineView({
   }, [reportRows, activeFilter]);
 
   // Cap rendered rows only: filter counts, metrics and CSV export still use
-  // every row. Changing the filter or the report period starts at page one.
+  // every row. Changing the filter or the report period starts at page one —
+  // clear the stored page so returning to earlier criteria does not restore it.
   const pageKey = `${listKey}|${activeFilter}|${lang}`;
   const [page, setPage] = useState(null);
-  const limit = effectiveLimit(pageKey, page);
+  const activePage = activePageFor(pageKey, page);
+  if (page !== activePage) setPage(null);
+  const limit = effectiveLimit(pageKey, activePage);
   const shown = visibleRows(filtered, limit);
   const remaining = hiddenRowCount(filtered, limit);
 
@@ -160,7 +163,7 @@ export default function TimelineView({
           {remaining > 0 && (
             <button
               type="button"
-              onClick={() => setPage(nextPage(pageKey, page))}
+              onClick={() => setPage(nextPage(pageKey, activePage))}
               style={{
                 width: '100%', minHeight: 40, marginTop: 8,
                 border: '1px solid var(--color-bg-disabled)', borderRadius: 10,

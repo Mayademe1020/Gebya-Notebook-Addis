@@ -117,6 +117,12 @@ test.describe('Unpaginated UI lists — progressive rendering', () => {
     await page.getByPlaceholder('Search customer or note...').fill('Customer');
     await expect(customerRows).toHaveCount(INITIAL);
     await expect(loadMore).toHaveText(`Load more · ${TOTAL - INITIAL}`);
+
+    // Returning to the original criteria must also start at page one, not
+    // resurrect the 120-row page loaded before the search.
+    await page.getByPlaceholder('Search customer or note...').fill('');
+    await expect(customerRows).toHaveCount(INITIAL);
+    await expect(loadMore).toHaveText(`Load more · ${TOTAL - INITIAL}`);
   });
 
   test('ReportView entries cap rows and load more on demand without changing filter counts', async ({ page }) => {
@@ -143,5 +149,10 @@ test.describe('Unpaginated UI lists — progressive rendering', () => {
     await page.getByRole('button', { name: /Sales · 80/ }).click();
     await expect(entryRows).toHaveCount(INITIAL);
     await expect(loadMore).toHaveText('Load more · 30');
+
+    // Returning to All must start at page one, not restore the earlier 120-row page.
+    await page.getByRole('button', { name: /All · 120/ }).click();
+    await expect(entryRows).toHaveCount(INITIAL);
+    await expect(loadMore).toHaveText(`Load more · ${TOTAL - INITIAL}`);
   });
 });
