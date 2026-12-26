@@ -786,7 +786,8 @@ export default function ReportView({
 
             <SectionHeading label={label('reports.entries', lang)} />
             <ErrorBoundary>
-              <TimelineView reportRows={reportRows} lang={lang} handleExport={handleExport} onEdit={onEdit} />
+              <TimelineView reportRows={reportRows} lang={lang} handleExport={handleExport} onEdit={onEdit}
+                listKey={`${timeRange}|${activePerson}|${from}|${to}`} />
             </ErrorBoundary>
           </>
         ) : (
@@ -922,7 +923,8 @@ export default function ReportView({
               : (label('reports.entries', lang))
           } />
           <ErrorBoundary>
-            <TimelineView reportRows={reportRows} lang={lang} handleExport={handleExport} onEdit={onEdit} />
+            <TimelineView reportRows={reportRows} lang={lang} handleExport={handleExport} onEdit={onEdit}
+              listKey={`${timeRange}|${activePerson}|${from}|${to}`} />
           </ErrorBoundary>
 
 
