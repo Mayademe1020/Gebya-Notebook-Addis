@@ -1,6 +1,12 @@
-// Tables that make up the user's financial ledger (excludes server-managed
-// auth/sync metadata). Shared by the cloud-backup writer (useAutoBackup) and
-// the local safety copy taken before a restore, so the two can never drift.
+// Tables that make up the user's local ledger (excludes server-managed
+// auth/sync metadata: sync_queue, sync_outbox, sync_bases, local_backups,
+// identity). Shared by the cloud-backup writer (useAutoBackup) and the local
+// safety copy taken before a restore, so the two can never drift.
+//
+// This MUST cover every table that restoreFromJSON clears — otherwise a restore
+// wipes rows the snapshot never captured (the settlements/analytics data-loss
+// bug). settlements uses Dexie's `++id` and analytics its string `key`; both
+// are preserved as-is by cleanBackupRow below and checked by restoreProblem.
 export const BACKUP_TABLES = [
   'transactions',
   'customers',
@@ -9,7 +15,14 @@ export const BACKUP_TABLES = [
   'suppliers',
   'supplier_transactions',
   'staff_members',
+  'settlements',
   'settings',
+  'analytics',
+  'suggestion_log',
+  'cross_shop_unmatched',
+  'credit_records',
+  'credit_payment_logs',
+  'daily_closings',
 ];
 
 // Strip IndexedDB internal keys & server shadow columns before persisting or

@@ -22,6 +22,10 @@ export function isRestorableBackup(data) {
 // row that is not an object, duplicate primary keys) aborted mid-restore with
 // only a generic toast, so the owner could not tell why. Validate the whole
 // payload BEFORE anything is cleared; a bad file now changes nothing.
+// `settings` and `analytics` are keyed by `key` in Dexie, so a duplicate key
+// would abort bulkAdd mid-restore. Every other backup table (including
+// `settlements`, whose Dexie primary key is `++id`) is keyed by `id`, covered
+// by the duplicate-id check below.
 const KEYED_TABLES = ['settings', 'analytics'];
 
 /**

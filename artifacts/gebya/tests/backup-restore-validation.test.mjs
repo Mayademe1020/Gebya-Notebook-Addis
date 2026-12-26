@@ -25,7 +25,7 @@ beforeEach(async () => {
     db.transactions, db.customers, db.customer_transactions, db.catalog_entries,
     db.suppliers, db.supplier_transactions, db.staff_members, db.settings,
     db.analytics, db.suggestion_log, db.cross_shop_unmatched, db.credit_records,
-    db.credit_payment_logs, db.daily_closings,
+    db.credit_payment_logs, db.daily_closings, db.settlements,
   ];
   await Promise.all(all.map((table) => table.clear().catch(() => null)));
 });
