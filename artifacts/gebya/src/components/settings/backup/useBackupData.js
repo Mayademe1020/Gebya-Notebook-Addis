@@ -108,7 +108,8 @@ export const clearAllData = async (setCleared, setShowClearConfirm) => {
   await db.transaction(
     'rw',
     db.transactions, db.customers, db.customer_transactions, db.catalog_entries,
-    db.suppliers, db.supplier_transactions, db.staff_members, db.settings, db.analytics,
+    db.suppliers, db.supplier_transactions, db.staff_members, db.settlements,
+    db.settings, db.analytics,
     db.suggestion_log, db.cross_shop_unmatched, db.credit_records, db.credit_payment_logs, db.daily_closings,
     async () => {
       await Promise.all([
@@ -116,6 +117,7 @@ export const clearAllData = async (setCleared, setShowClearConfirm) => {
         db.customer_transactions.clear(), db.catalog_entries.clear(),
         db.suppliers.clear(), db.supplier_transactions.clear(),
         db.staff_members?.clear?.() || Promise.resolve(),
+        db.settlements?.clear?.() || Promise.resolve(),
         db.settings.clear(), db.analytics?.clear?.() || Promise.resolve(),
         db.suggestion_log?.clear?.() || Promise.resolve(),
         db.cross_shop_unmatched?.clear?.() || Promise.resolve(),
@@ -160,7 +162,8 @@ export const restoreFromJSON = async (data) => {
   await db.transaction(
     'rw',
     db.transactions, db.customers, db.customer_transactions, db.catalog_entries,
-    db.suppliers, db.supplier_transactions, db.staff_members, db.settings, db.analytics,
+    db.suppliers, db.supplier_transactions, db.staff_members, db.settlements,
+    db.settings, db.analytics,
     db.suggestion_log, db.cross_shop_unmatched, db.credit_records, db.credit_payment_logs, db.daily_closings,
     async () => {
       // Keep this phone's session-bound settings, and keep the snapshot's copy
@@ -175,6 +178,7 @@ export const restoreFromJSON = async (data) => {
         db.customer_transactions.clear(), db.catalog_entries.clear(),
         db.suppliers.clear(), db.supplier_transactions.clear(),
         db.staff_members?.clear?.() || Promise.resolve(),
+        db.settlements?.clear?.() || Promise.resolve(),
         db.settings.clear(), db.analytics?.clear?.() || Promise.resolve(),
         db.suggestion_log?.clear?.() || Promise.resolve(),
         db.cross_shop_unmatched?.clear?.() || Promise.resolve(),
@@ -190,6 +194,7 @@ export const restoreFromJSON = async (data) => {
       if (Array.isArray(tables.suppliers))             await db.suppliers.bulkAdd(tables.suppliers);
       if (Array.isArray(tables.catalog_entries))       await db.catalog_entries.bulkAdd(tables.catalog_entries);
       if (Array.isArray(tables.staff_members))         await db.staff_members.bulkAdd(tables.staff_members);
+      if (Array.isArray(tables.settlements))           await db.settlements.bulkAdd(tables.settlements);
       if (Array.isArray(tables.transactions))          await db.transactions.bulkAdd(tables.transactions);
       if (Array.isArray(tables.customer_transactions)) await db.customer_transactions.bulkAdd(tables.customer_transactions);
       if (Array.isArray(tables.supplier_transactions)) await db.supplier_transactions.bulkAdd(tables.supplier_transactions);

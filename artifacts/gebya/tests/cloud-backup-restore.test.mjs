@@ -69,7 +69,7 @@ beforeEach(async () => {
     db.transactions, db.customers, db.customer_transactions, db.catalog_entries,
     db.suppliers, db.supplier_transactions, db.staff_members, db.settings,
     db.analytics, db.suggestion_log, db.cross_shop_unmatched, db.credit_records,
-    db.credit_payment_logs, db.daily_closings, db.local_backups,
+    db.credit_payment_logs, db.daily_closings, db.settlements, db.local_backups,
   ];
   await Promise.all(tables.map((table) => table.clear().catch(() => null)));
   setOnline(true);
