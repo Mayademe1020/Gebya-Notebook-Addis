@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePrivacy } from '../context/PrivacyContext';
+import { useLang } from '../context/LangContext';
 import { fmt } from '../utils/numformat';
 import { formatEthiopianTime } from '../utils/ethiopianCalendar';
+import { activePageFor, effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
 import { label } from '../labels/index.js';
 
 const FILTERS = ['all', 'sale', 'expense', 'collection', 'credit'];
@@ -11,14 +13,27 @@ export default function TimelineView({
   lang,
   handleExport,
   onEdit,
+  listKey = '',
 }) {
   const { hidden } = usePrivacy();
+  const { t } = useLang();
   const [activeFilter, setActiveFilter] = useState('all');
 
   const filtered = useMemo(() => {
     if (activeFilter === 'all') return reportRows;
     return reportRows.filter(r => r.report_kind === activeFilter);
   }, [reportRows, activeFilter]);
+
+  // Cap rendered rows only: filter counts, metrics and CSV export still use
+  // every row. Changing the filter or the report period starts at page one —
+  // clear the stored page so returning to earlier criteria does not restore it.
+  const pageKey = `${listKey}|${activeFilter}|${lang}`;
+  const [page, setPage] = useState(null);
+  const activePage = activePageFor(pageKey, page);
+  if (page !== activePage) setPage(null);
+  const limit = effectiveLimit(pageKey, activePage);
+  const shown = visibleRows(filtered, limit);
+  const remaining = hiddenRowCount(filtered, limit);
 
   const filterLabels = {
     all: label('history.all', lang),
@@ -99,51 +114,67 @@ export default function TimelineView({
           {label('history.no-entries-yet', lang)}
         </p>
       ) : (
-        <div style={{ background: 'var(--color-surface)', borderRadius: 12, border: '1px solid var(--color-border)', overflow: 'hidden' }}>
-          {filtered.map((row, i) => (
-            <div key={row.report_id || row.id || i} style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '11px 14px',
-              minHeight: 44,
-              boxSizing: 'border-box',
-              borderBottom: i < filtered.length - 1 ? '1px solid var(--color-bg-hover)' : 'none',
-              cursor: onEdit ? 'pointer' : 'default',
-            }}
-              onClick={() => onEdit?.(row)}
-            >
-              <span aria-hidden="true" style={{ fontSize: 16, flexShrink: 0 }}>
-                {kindEmoji[row.report_kind] || '📄'}
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{
+        <>
+          <div style={{ background: 'var(--color-surface)', borderRadius: 12, border: '1px solid var(--color-border)', overflow: 'hidden' }}>
+            {shown.map((row, i) => (
+              <div key={row.report_id || row.id || i} style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '11px 14px',
+                minHeight: 44,
+                boxSizing: 'border-box',
+                borderBottom: i < shown.length - 1 ? '1px solid var(--color-bg-hover)' : 'none',
+                cursor: onEdit ? 'pointer' : 'default',
+              }}
+                onClick={() => onEdit?.(row)}
+              >
+                <span aria-hidden="true" style={{ fontSize: 16, flexShrink: 0 }}>
+                  {kindEmoji[row.report_kind] || '📄'}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: 'var(--color-text)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}>
+                    {row.title || row.item_name || row.customer_name || (label('history.record', lang))}
+                  </p>
+                  <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-soft)', marginTop: 1 }}>
+                    {row.created_at ? formatEthiopianTime(row.created_at) : ''}
+                    {row.actor_name ? ` · ${row.actor_name}` : ''}
+                    {` · ${paymentLabel(row)}`}
+                  </p>
+                </div>
+                <span style={{
                   fontSize: 14,
-                  fontWeight: 700,
-                  color: 'var(--color-text)',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  fontWeight: 800,
+                  color: row.report_kind === 'expense' ? 'var(--color-danger)' : 'var(--color-success)',
+                  flexShrink: 0,
                 }}>
-                  {row.title || row.item_name || row.customer_name || (label('history.record', lang))}
-                </p>
-                <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-soft)', marginTop: 1 }}>
-                  {row.created_at ? formatEthiopianTime(row.created_at) : ''}
-                  {row.actor_name ? ` · ${row.actor_name}` : ''}
-                  {` · ${paymentLabel(row)}`}
-                </p>
+                  {hidden ? '••••' : `${fmt(row.amount || 0)} ETB`}
+                </span>
               </div>
-              <span style={{
-                fontSize: 14,
-                fontWeight: 800,
-                color: row.report_kind === 'expense' ? 'var(--color-danger)' : 'var(--color-success)',
-                flexShrink: 0,
-              }}>
-                {hidden ? '••••' : `${fmt(row.amount || 0)} ETB`}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setPage(nextPage(pageKey, activePage))}
+              style={{
+                width: '100%', minHeight: 40, marginTop: 8,
+                border: '1px solid var(--color-bg-disabled)', borderRadius: 10,
+                background: 'var(--color-surface)', fontSize: 12, fontWeight: 800,
+                color: 'var(--color-text-muted)', cursor: 'pointer',
+              }}
+            >
+              {t.loadMore} · {remaining}
+            </button>
+          )}
+        </>
       )}
     </div>
   );

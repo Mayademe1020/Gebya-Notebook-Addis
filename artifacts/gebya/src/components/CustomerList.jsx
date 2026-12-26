@@ -3,6 +3,7 @@ import { Search, X, Download, ChevronRight, SlidersHorizontal, ArrowUpDown, Eye,
 import { fmt } from '../utils/numformat';
 import { useLang } from '../context/LangContext';
 import { daysAgoLabel } from '../utils/reminders';
+import { activePageFor, effectiveLimit, hiddenRowCount, nextPage, visibleRows } from '../utils/listPagination';
 import SortSheet from './SortSheet';
 import CreditOverviewSheet from './CreditOverviewSheet';
 
@@ -125,6 +126,17 @@ export default function CustomerList({ customers = [], metrics, onSelectCustomer
   const overdueAmount = metrics?.overdueAmount ?? active.reduce((s, c) => s + (Number(c.overdue_amount) || 0), 0);
   const showRemind = overdueCount > 0;
 
+  // Cap rendered rows only: chip counts, totals and the reminder bar still use
+  // the full set. Changing search, filter or sort starts at the first page —
+  // clear the stored page so returning to earlier criteria does not restore it.
+  const pageKey = `${filter}|${query.trim().toLowerCase()}|${sortBy}`;
+  const [page, setPage] = useState(null);
+  const activePage = activePageFor(pageKey, page);
+  if (page !== activePage) setPage(null);
+  const limit = effectiveLimit(pageKey, activePage);
+  const shown = visibleRows(visible, limit);
+  const remaining = hiddenRowCount(visible, limit);
+
   const chip = (value, label, count, activeColor) => {
     const isActive = filter === value;
     return (
@@ -239,10 +251,28 @@ export default function CustomerList({ customers = [], metrics, onSelectCustomer
 
       {/* List */}
       <div className="space-y-2">
-        {visible.map((c) => (
+        {shown.map((c) => (
           <CustomerRow key={c.id} customer={c} onSelect={onSelectCustomer} t={t} />
         ))}
       </div>
+
+      {remaining > 0 && (
+        <div className="flex flex-col items-center gap-1 pt-3">
+          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+            {t.customerSearchResults
+              .replace('{shown}', String(shown.length))
+              .replace('{total}', String(visible.length))}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPage(nextPage(pageKey, activePage))}
+            className="px-4 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform"
+            style={{ background: 'var(--color-surface)', border: '1px solid var(--color-bg-disabled)', color: 'var(--color-text)' }}
+          >
+            {t.loadMore} · {remaining}
+          </button>
+        </div>
+      )}
 
       {visible.length === 0 && (
         <p className="text-center text-sm py-10" style={{ color: 'var(--color-text-muted)' }}>
