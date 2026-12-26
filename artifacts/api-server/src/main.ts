@@ -10,6 +10,7 @@ import router from "./routes/index.js";
 import { ensureSchema } from "./ensureSchema.js";
 import { warmDb } from "@workspace/db";
 import { scrubUrl } from "./lib/secure.js";
+import { backupCreateBodyParser } from "./lib/backupBodyParser.js";
 import { getIntegrationHealth } from "./services/integrationHealth.js";
 import * as Sentry from "@sentry/node";
 
@@ -130,6 +131,9 @@ try {
 }
 
 // ---- BODY PARSING ----
+// Full-ledger cloud snapshots need more than the 2 MB global cap (see
+// lib/backupBodyParser.ts); mount that parser ahead of the global one.
+app.use(backupCreateBodyParser);
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
